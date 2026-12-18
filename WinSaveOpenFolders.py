@@ -1,10 +1,14 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from tkinter import Tk, Button, Label, messagebox
 
 SAVE_FILE_PATH = Path.home() / 'SavedFolders.json'
+SYSTEM_ROOT = Path(os.environ.get('SystemRoot', r'C:\Windows'))
+POWERSHELL_EXE = str(SYSTEM_ROOT / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe')
+EXPLORER_EXE = str(SYSTEM_ROOT / 'explorer.exe')
 
 
 def resource_path(relative_path: str) -> Path:
@@ -20,7 +24,7 @@ def get_open_explorer_folders() -> list[str]:
         "| ForEach-Object { try { $_.Document.Folder.Self.Path } catch {} }"
     )
     result = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", command],
+        [POWERSHELL_EXE, "-NoProfile", "-Command", command],
         capture_output=True,
         text=True,
         check=True,
@@ -52,7 +56,7 @@ def restore_open_folders() -> None:
             open_folders = json.load(save_file)
 
         for folder in open_folders:
-            subprocess.Popen(['explorer', folder])
+            subprocess.Popen([EXPLORER_EXE, folder])
 
         messagebox.showinfo('Success', f'Restored {len(open_folders)} folder(s).')
     except Exception as exc:
