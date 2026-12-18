@@ -38,8 +38,9 @@ function Restore-OpenFolders {
             $openFolders = @($openFolders)
         }
 
+        $explorerPath = Join-Path $env:SystemRoot 'explorer.exe'
         foreach ($folder in $openFolders) {
-            Start-Process explorer.exe -ArgumentList $folder
+            Start-Process -FilePath $explorerPath -ArgumentList $folder
         }
 
         [System.Windows.Forms.MessageBox]::Show("Restored $($openFolders.Count) folder(s).", 'Success', 'OK', 'Information') | Out-Null
