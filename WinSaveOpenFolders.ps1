@@ -6,20 +6,22 @@ $SaveFilePath = Join-Path $env:USERPROFILE 'SavedFolders.json'
 function Get-OpenExplorerFolders {
     $folders = @(
         (New-Object -ComObject Shell.Application).Windows() |
-            Where-Object { $_.Name -in @('Explorer', 'File Explorer') } |
+            Where-Object {
+                try { [System.IO.Path]::GetFileName($_.FullName) -ieq 'explorer.exe' } catch { $false }
+            } |
             ForEach-Object {
                 try { $_.Document.Folder.Self.Path } catch { $null }
             } |
-            Where-Object { $_ -and (Test-Path $_) } |
+            Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } |
             Select-Object -Unique
     )
-    return $folders
+    return ,$folders
 }
 
 function Save-OpenFolders {
     try {
-        $openFolders = Get-OpenExplorerFolders
-        $openFolders | ConvertTo-Json | Set-Content -Path $SaveFilePath -Encoding UTF8
+        $openFolders = @(Get-OpenExplorerFolders)
+        ConvertTo-Json -InputObject @($openFolders) | Set-Content -Path $SaveFilePath -Encoding UTF8
         [System.Windows.Forms.MessageBox]::Show("Saved $($openFolders.Count) folder(s).", 'Success', 'OK', 'Information') | Out-Null
     }
     catch {
@@ -29,21 +31,28 @@ function Save-OpenFolders {
 
 function Restore-OpenFolders {
     try {
-        if (-not (Test-Path $SaveFilePath)) {
+        if (-not (Test-Path -LiteralPath $SaveFilePath -PathType Leaf)) {
             throw 'No saved folder state found. Please save first.'
         }
 
-        $openFolders = Get-Content -Path $SaveFilePath -Raw | ConvertFrom-Json
-        if ($openFolders -isnot [System.Array]) {
+        $raw = Get-Content -LiteralPath $SaveFilePath -Raw -Encoding UTF8
+        $openFolders = if ([string]::IsNullOrWhiteSpace($raw)) { @() } else { $raw | ConvertFrom-Json }
+        if ($null -eq $openFolders) {
+            $openFolders = @()
+        } elseif ($openFolders -isnot [System.Array]) {
             $openFolders = @($openFolders)
         }
 
         $explorerPath = Join-Path $env:SystemRoot 'explorer.exe'
+        $restored = 0
         foreach ($folder in $openFolders) {
-            Start-Process -FilePath $explorerPath -ArgumentList $folder
+            if ($folder -is [string] -and -not [string]::IsNullOrWhiteSpace($folder) -and (Test-Path -LiteralPath $folder -PathType Container)) {
+                Start-Process -FilePath $explorerPath -ArgumentList ('"{0}"' -f $folder)
+                $restored++
+            }
         }
 
-        [System.Windows.Forms.MessageBox]::Show("Restored $($openFolders.Count) folder(s).", 'Success', 'OK', 'Information') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Restored $restored folder(s).", 'Success', 'OK', 'Information') | Out-Null
     }
     catch {
         [System.Windows.Forms.MessageBox]::Show("Failed to restore folders:`n$($_.Exception.Message)", 'Error', 'OK', 'Error') | Out-Null
