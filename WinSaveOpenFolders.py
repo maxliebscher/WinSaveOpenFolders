@@ -19,20 +19,22 @@ def resource_path(relative_path: str) -> Path:
 def get_open_explorer_folders() -> list[str]:
     """Return a unique list of currently open File Explorer folder paths."""
     command = (
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
         "(New-Object -ComObject Shell.Application).Windows() "
-        "| Where-Object { $_.Name -in @('Explorer', 'File Explorer') } "
+        "| Where-Object { try { [System.IO.Path]::GetFileName($_.FullName) -ieq 'explorer.exe' } catch { $false } } "
         "| ForEach-Object { try { $_.Document.Folder.Self.Path } catch {} }"
     )
     result = subprocess.run(
         [POWERSHELL_EXE, "-NoProfile", "-Command", command],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
     )
     folders = []
     for line in result.stdout.splitlines():
         path = line.strip()
-        if path and path not in folders:
+        if path and Path(path).is_dir() and path not in folders:
             folders.append(path)
     return folders
 
@@ -55,10 +57,18 @@ def restore_open_folders() -> None:
         with open(SAVE_FILE_PATH, 'r', encoding='utf-8') as save_file:
             open_folders = json.load(save_file)
 
-        for folder in open_folders:
-            subprocess.Popen([EXPLORER_EXE, folder])
+        if isinstance(open_folders, str):
+            open_folders = [open_folders]
+        elif not isinstance(open_folders, list):
+            raise ValueError('SavedFolders.json must contain a JSON array of folder paths.')
 
-        messagebox.showinfo('Success', f'Restored {len(open_folders)} folder(s).')
+        restored = 0
+        for folder in open_folders:
+            if isinstance(folder, str) and folder.strip() and Path(folder).is_dir():
+                subprocess.Popen([EXPLORER_EXE, folder])
+                restored += 1
+
+        messagebox.showinfo('Success', f'Restored {restored} folder(s).')
     except Exception as exc:
         messagebox.showerror('Error', f'Failed to restore folders:\n{exc}')
 
